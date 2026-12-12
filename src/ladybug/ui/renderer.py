@@ -6,6 +6,7 @@ from ladybug.config import GameConfig
 from ladybug.core.state import GameState
 from ladybug.types import ItemType, Vec
 from ladybug.ui import sprites
+from ladybug.ui.hud import draw_hud
 
 BACKGROUND_COLOR = (18, 24, 42)
 CORRIDOR_COLOR = (28, 38, 64)
@@ -14,7 +15,8 @@ CORRIDOR_COLOR = (28, 38, 64)
 def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
     """Render a state without modifying it."""
 
-    cell = GameConfig().cell_size
+    config = GameConfig()
+    cell = config.cell_size
     surface.fill(BACKGROUND_COLOR)
 
     for y, row in enumerate(state.maze.grid):
@@ -30,16 +32,18 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
         sprites.draw_edge_wall(surface, position, direction, cell)
 
     # Cadre : le bord de la grille est infranchissable.
-    pygame.draw.rect(surface, sprites.EDGE_WALL_COLOR, surface.get_rect(), 1)
-
-    for dot in state.maze.dots:
-        sprites.draw_dot(surface, dot, cell)
+    maze_rect = pygame.Rect(0, 0, state.maze.width * cell, state.maze.height * cell)
+    pygame.draw.rect(surface, sprites.EDGE_WALL_COLOR, maze_rect, 1)
 
     for collectible in state.collectibles:
-        if collectible.kind is ItemType.HEART:
+        if collectible.kind is ItemType.DOT:
+            sprites.draw_dot(surface, collectible.position, cell)
+        elif collectible.kind is ItemType.HEART:
             sprites.draw_heart(surface, collectible.position, cell)
         elif collectible.kind is ItemType.LETTER:
-            sprites.draw_letter(surface, collectible.position, cell)
+            sprites.draw_letter(
+                surface, collectible.position, cell, collectible.letter or ""
+            )
         elif collectible.kind is ItemType.SKULL:
             sprites.draw_skull(surface, collectible.position, cell)
         elif collectible.kind is ItemType.VEGETABLE:
@@ -54,4 +58,8 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
     for enemy in state.enemies:
         sprites.draw_enemy(surface, enemy.position, cell)
 
-    sprites.draw_player(surface, state.player.position, cell)
+    # La coccinelle disparaît pendant la séquence de mort.
+    if state.death_ticks == 0 and not state.game_over:
+        sprites.draw_player(surface, state.player.position, cell)
+
+    draw_hud(surface, state, config, state.maze.height * cell)

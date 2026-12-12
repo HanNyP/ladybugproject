@@ -127,3 +127,12 @@ Les valeurs numériques ci-dessous sont centralisées dans `src/ladybug/config.p
 - Troisième grille facultative, après une seconde ligne `---`.
 - `-` ou `|` : porte horizontale ou verticale centrée sur le coin bas droit de la cellule.
 - Pousser un bras fait pivoter la porte de 90 degrés.
+
+## Phase 3 : score et progression (sans ennemis)
+
+- TODO(validate) : une lettre commune (E, A) compte pour SPECIAL et EXTRA ; les lettres suivent le cycle `SPECIALXTR`.
+- TODO(validate) : le légume apparaît après 900 ticks, au « V » ou à défaut dans la boîte centrale.
+- TODO(validate) : un crâne disparaît après avoir coûté une vie.
+- TODO(validate) : le multiplicateur est conservé d'un niveau à l'autre et remis à zéro à la mort.
+- TODO(validate) : récompense = points gagnés × `score_scale` / 100, moins pénalités, plus bonus de niveau.
+- `ENEMY_RELEASED` n'est pas encore émis ; le gel est compté mais sans effet.

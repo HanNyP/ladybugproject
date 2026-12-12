@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from ladybug.config import GameConfig
+from ladybug.core import rules
+from ladybug.core.events import step_reward
 from ladybug.core.maze import Maze
 from ladybug.core.movement import move_player
 from ladybug.core.observation import Observation, make_observation
@@ -53,45 +55,58 @@ class GameEngine:
         if seed is not None:
             self._rng.seed(seed)
         maze = Maze.load(self._level_path)
-        self._state = GameState.from_maze(maze, self.config)
+        # Le meilleur score survit aux remises à zéro de la session.
+        self._state = replace(
+            GameState.from_maze(maze, self.config),
+            best_score=self._state.best_score,
+        )
         return make_observation(self._state, self._legal_mask())
 
     def step(self, action: Action) -> StepResult:
         """Advance exactly one fixed tick."""
 
-        player, gates = move_player(
-            self._state.player,
-            self._state.maze,
-            self._state.gates,
-            self._state.enemies,
-            action,
-            self.config,
-        )
-        next_state = replace(
-            self._state,
-            player=player,
-            gates=gates,
-            tick=self._state.tick + 1,
-        )
+        previous = self._state
+        state = replace(previous, tick=previous.tick + 1)
+        events: tuple[GameEvent, ...] = ()
 
-        gate_events = (
-            (GameEvent.GATE_PUSHED,)
-            if gates != self._state.gates
-            else ()
+        if previous.game_over:
+            pass
+        elif previous.death_ticks > 0:
+            state = replace(state, death_ticks=previous.death_ticks - 1)
+            if state.death_ticks == 0:
+                state = rules.respawn(state)
+        else:
+            player, gates = move_player(
+                previous.player,
+                previous.maze,
+                previous.gates,
+                previous.enemies,
+                action,
+                self.config,
+            )
+            if gates != previous.gates:
+                events = (GameEvent.GATE_PUSHED,)
+            state = replace(state, player=player, gates=gates)
+            state, rule_events = rules.apply_rules(state, self.config)
+            events += rule_events
+
+        self._state = state
+        reward = (
+            0.0
+            if previous.game_over
+            else step_reward(events, state.score - previous.score, self.config.reward)
         )
-        terminated = False
         truncated = (
             self.config.max_ticks_per_episode is not None
-            and next_state.tick >= self.config.max_ticks_per_episode
+            and state.tick >= self.config.max_ticks_per_episode
         )
-        self._state = next_state
 
         return StepResult(
             observation=make_observation(self._state, self._legal_mask()),
-            reward=0.0,
-            terminated=terminated,
+            reward=reward,
+            terminated=state.game_over,
             truncated=truncated,
-            events=gate_events,
+            events=events,
             info={"tick": self._state.tick},
         )
 
@@ -99,6 +114,8 @@ class GameEngine:
         """Return actions that can alter the current state."""
 
         actions: list[Action] = [Action.NOOP]
+        if self._state.game_over or self._state.death_ticks > 0:
+            return tuple(actions)
         for action in (
             Action.UP,
             Action.DOWN,

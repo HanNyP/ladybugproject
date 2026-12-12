@@ -32,7 +32,7 @@ def make_engine(text: str) -> GameEngine:
 def test_straight_movement_and_wall_stop() -> None:
     """The player advances along a corridor and stops at a wall."""
 
-    engine = make_engine("#######\n#P....#\n#######")
+    engine = make_engine("#######\n#P    #\n#######")
 
     for _ in range(30):
         engine.step(Action.RIGHT)

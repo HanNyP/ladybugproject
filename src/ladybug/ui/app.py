@@ -8,6 +8,7 @@ from ladybug.config import GameConfig
 from ladybug.core.engine import GameEngine
 from ladybug.core.maze import Maze
 from ladybug.types import Action
+from ladybug.ui.hud import HUD_HEIGHT
 from ladybug.ui.input import action_from_key
 from ladybug.ui.renderer import draw
 
@@ -15,7 +16,7 @@ LEVEL_DIRECTORY = Path(__file__).resolve().parents[3] / "data" / "levels"
 
 
 def run(level_path: str | Path | None = None) -> None:
-    """Open a window showing the initial level and exit on Escape."""
+    """Open the game window and exit on Escape."""
 
     selected_path = (
         Path(level_path)
@@ -29,7 +30,7 @@ def run(level_path: str | Path | None = None) -> None:
     pygame.init()
     cell = GameConfig().cell_size
     logical_width = maze.width * cell
-    logical_height = maze.height * cell
+    logical_height = maze.height * cell + HUD_HEIGHT
     scale = 3
     window = pygame.display.set_mode(
         (logical_width * scale, logical_height * scale),

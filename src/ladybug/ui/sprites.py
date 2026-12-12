@@ -71,12 +71,18 @@ def draw_skull(surface: pygame.Surface, position: Vec, cell: int) -> None:
     pygame.draw.rect(surface, SKULL_COLOR, (left + 5, top + 10, 6, 5))
 
 
-def draw_letter(surface: pygame.Surface, position: Vec, cell: int) -> None:
+def draw_letter(
+    surface: pygame.Surface,
+    position: Vec,
+    cell: int,
+    letter: str,
+) -> None:
     """Draw a letter collectible tile."""
 
     center = (position.x * cell + cell // 2, position.y * cell + cell // 2)
     pygame.draw.circle(surface, LETTER_COLOR, center, 6)
-    pygame.draw.circle(surface, (30, 40, 70), center, 6, 2)
+    glyph = pygame.font.Font(None, 14).render(letter, False, (30, 40, 70))
+    surface.blit(glyph, glyph.get_rect(center=center))
 
 
 def draw_vegetable(surface: pygame.Surface, position: Vec, cell: int) -> None:

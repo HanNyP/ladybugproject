@@ -6,7 +6,6 @@ from ladybug.types import (
     Direction,
     GateOrientation,
     ItemType,
-    LetterType,
     Vec,
 )
 
@@ -46,4 +45,4 @@ class CollectibleState:
 
     position: Vec
     kind: ItemType
-    letter: LetterType | None = None
+    letter: str | None = None
