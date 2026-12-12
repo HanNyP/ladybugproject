@@ -121,3 +121,9 @@ Les valeurs numériques ci-dessous sont centralisées dans `src/ladybug/config.p
 - Après la grille, une ligne `---` puis une seconde grille de mêmes dimensions (facultatif).
 - `.` : aucun mur ; `|` : mur à droite de la cellule ; `_` : mur en bas ; `L` : les deux.
 - Un mur bloque uniquement le passage par ce côté, dans les deux sens.
+
+## Portes sur plot
+
+- Troisième grille facultative, après une seconde ligne `---`.
+- `-` ou `|` : porte horizontale ou verticale centrée sur le coin bas droit de la cellule.
+- Pousser un bras fait pivoter la porte de 90 degrés.

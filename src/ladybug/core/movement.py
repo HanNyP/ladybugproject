@@ -101,6 +101,30 @@ def _gate_occupied(
     return False
 
 
+def _push_post_gate(
+    gates: tuple[GateState, ...],
+    cell: Vec,
+    direction: Direction,
+) -> tuple[GateState, ...]:
+    """Rotate the post gate whose bar closes the side being crossed."""
+
+    if direction in (Direction.UP, Direction.DOWN):
+        row = cell.y - 1 if direction is Direction.UP else cell.y
+        posts = (Vec(cell.x - 1, row), Vec(cell.x, row))
+        closed, opened = GateOrientation.HORIZONTAL, GateOrientation.VERTICAL
+    else:
+        column = cell.x - 1 if direction is Direction.LEFT else cell.x
+        posts = (Vec(column, cell.y - 1), Vec(column, cell.y))
+        closed, opened = GateOrientation.VERTICAL, GateOrientation.HORIZONTAL
+
+    return tuple(
+        replace(gate, orientation=opened)
+        if gate.on_post and gate.position in posts and gate.orientation is closed
+        else gate
+        for gate in gates
+    )
+
+
 def move_player(  # noqa: C901
     player: PlayerState,
     maze: Maze,
@@ -151,7 +175,7 @@ def move_player(  # noqa: C901
 
     remainder = config.cell_size
     position = player.position
-    updated_gates = list(gates)
+    updated_gates = list(_push_post_gate(gates, current_cell, direction))
 
     while remainder > 0:
         current_cell = Vec(position.x // config.cell_size,
@@ -164,7 +188,7 @@ def move_player(  # noqa: C901
 
         gate_index = next(
             (index for index, gate in enumerate(updated_gates)
-             if gate.position == target_cell),
+             if not gate.on_post and gate.position == target_cell),
             None,
         )
         if gate_index is not None:

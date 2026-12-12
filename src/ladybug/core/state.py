@@ -55,9 +55,11 @@ class GameState:
             for index, position in enumerate(maze.letters)
         )
 
-        collectibles.append(
-            CollectibleState(maze.vegetable_position, ItemType.VEGETABLE)
-        )
+        # Un niveau sans « V » n'a pas de légume (pas de position hors grille).
+        if maze.in_bounds(maze.vegetable_position):
+            collectibles.append(
+                CollectibleState(maze.vegetable_position, ItemType.VEGETABLE)
+            )
 
         enemies = tuple(
             EnemyState(maze.enemy_box)
@@ -78,6 +80,10 @@ class GameState:
                 gate_states.append(
                     GateState(position, orientation, pair_id, partner)
                 )
+        gate_states.extend(
+            GateState(position, orientation, on_post=True)
+            for position, orientation in maze.post_gates
+        )
         gates = tuple(gate_states)
 
         return cls(

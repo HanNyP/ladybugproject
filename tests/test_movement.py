@@ -305,3 +305,25 @@ def test_edge_wall_only_blocks_its_own_side() -> None:
     engine.step(Action.RIGHT)
 
     assert engine.state.player.position == Vec(40, 24)
+
+
+def test_post_gate_rotates_when_its_arm_is_pushed() -> None:
+    """Pushing an arm of a post gate turns it and lets the player through."""
+
+    engine = make_engine("P.\n..\n---\n..\n..\n---\n-.\n..")
+
+    engine.step(Action.DOWN)
+
+    assert engine.state.gates[0].orientation is GateOrientation.VERTICAL
+    assert engine.state.player.position == Vec(8, 24)
+
+
+def test_post_gate_parallel_to_movement_does_not_rotate() -> None:
+    """Moving along a post gate bar leaves it unchanged."""
+
+    engine = make_engine("P.\n..\n---\n..\n..\n---\n-.\n..")
+
+    engine.step(Action.RIGHT)
+
+    assert engine.state.gates[0].orientation is GateOrientation.HORIZONTAL
+    assert engine.state.player.position == Vec(24, 8)

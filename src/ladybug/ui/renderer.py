@@ -29,6 +29,9 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
     for position, direction in state.maze.walls:
         sprites.draw_edge_wall(surface, position, direction, cell)
 
+    # Cadre : le bord de la grille est infranchissable.
+    pygame.draw.rect(surface, sprites.EDGE_WALL_COLOR, surface.get_rect(), 1)
+
     for dot in state.maze.dots:
         sprites.draw_dot(surface, dot, cell)
 
@@ -43,6 +46,12 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
             sprites.draw_vegetable(surface, collectible.position, cell)
 
     for gate in state.gates:
-        sprites.draw_gate(surface, gate.position, gate.orientation, cell)
+        if gate.on_post:
+            sprites.draw_post_gate(surface, gate.position, gate.orientation, cell)
+        else:
+            sprites.draw_gate(surface, gate.position, gate.orientation, cell)
+
+    for enemy in state.enemies:
+        sprites.draw_enemy(surface, enemy.position, cell)
 
     sprites.draw_player(surface, state.player.position, cell)

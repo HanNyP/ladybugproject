@@ -37,6 +37,7 @@ class GateState:
     orientation: GateOrientation
     pair_id: int = -1
     partner_position: Vec | None = None
+    on_post: bool = False
 
 
 @dataclass(frozen=True, slots=True)

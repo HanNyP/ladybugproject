@@ -13,6 +13,7 @@ SKULL_COLOR = (210, 210, 200)
 VEGETABLE_COLOR = (120, 190, 90)
 PLAYER_COLOR = (220, 55, 55)
 GATE_COLOR = (170, 130, 220)
+ENEMY_COLOR = (150, 60, 200)
 
 
 def draw_wall(surface: pygame.Surface, position: Vec, cell: int) -> None:
@@ -106,6 +107,33 @@ def draw_gate(
     else:
         rect = pygame.Rect(left + 6, top + 1, 4, cell - 2)
     pygame.draw.rect(surface, GATE_COLOR, rect)
+
+
+def draw_post_gate(
+    surface: pygame.Surface,
+    position: Vec,
+    orientation: GateOrientation,
+    cell: int,
+) -> None:
+    """Draw a bar pivoting on the bottom-right corner of a cell."""
+
+    x = (position.x + 1) * cell
+    y = (position.y + 1) * cell
+    arm = cell - 2
+    if orientation is GateOrientation.HORIZONTAL:
+        rect = pygame.Rect(x - arm, y - 1, 2 * arm, 3)
+    else:
+        rect = pygame.Rect(x - 1, y - arm, 3, 2 * arm)
+    pygame.draw.rect(surface, GATE_COLOR, rect)
+    pygame.draw.circle(surface, SKULL_COLOR, (x, y), 2)
+
+
+def draw_enemy(surface: pygame.Surface, position: Vec, cell: int) -> None:
+    """Draw a provisional enemy at a cell position."""
+
+    left = position.x * cell
+    top = position.y * cell
+    pygame.draw.ellipse(surface, ENEMY_COLOR, (left + 3, top + 2, 10, 12))
 
 
 def draw_player(surface: pygame.Surface, position: Vec, cell: int) -> None:
