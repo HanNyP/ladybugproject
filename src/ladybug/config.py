@@ -41,6 +41,17 @@ class GameConfig:
     # TODO(validate): vitesse provisoire des ennemis en sous-unités par tick.
     enemy_speed_subunits_per_tick: int = 3
 
+    # TODO(validate): les vitesses sont en « 1/speed_divisor » de sous-unité par tick.
+    speed_divisor: int = 4
+    # TODO(validate): distance (Manhattan) sous laquelle un ennemi touche le joueur.
+    collision_distance: int = 8
+    # TODO(validate): accélération des ennemis toutes les 30 secondes.
+    enemy_time_speed_interval_ticks: int = 1800
+    enemy_strategies: tuple[str, ...] = ("chase", "intercept", "random", "chase")
+    # TODO(validate): anticipation de l'interception et poids du hasard.
+    intercept_lookahead_cells: int = 4
+    random_best_weight: int = 3
+
     initial_lives: int = 3
     # TODO(validate): durée provisoire de la séquence de mort.
     death_sequence_ticks: int = 120

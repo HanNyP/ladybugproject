@@ -34,7 +34,7 @@ def test_straight_movement_and_wall_stop() -> None:
 
     engine = make_engine("#######\n#P    #\n#######")
 
-    for _ in range(30):
+    for _ in range(90):
         engine.step(Action.RIGHT)
 
     assert 84 <= engine.state.player.position.x <= 95
@@ -154,7 +154,8 @@ def test_gate_occupied_by_enemy_is_blocked() -> None:
     gate = next(gate for gate in state.gates if gate.position == Vec(2, 1))
     enemies = (
         EnemyState(
-            Vec(
+            released=True,
+            position=Vec(
                 gate.position.x * config.cell_size + config.cell_size // 2,
                 gate.position.y * config.cell_size + config.cell_size // 2,
             )
@@ -302,7 +303,8 @@ def test_edge_wall_only_blocks_its_own_side() -> None:
 
     engine = make_engine("...\n.P.\n...\n---\n...\n._.\n...")
 
-    engine.step(Action.RIGHT)
+    for _ in range(16):
+        engine.step(Action.RIGHT)
 
     assert engine.state.player.position == Vec(40, 24)
 
@@ -315,7 +317,7 @@ def test_post_gate_rotates_when_its_arm_is_pushed() -> None:
     engine.step(Action.DOWN)
 
     assert engine.state.gates[0].orientation is GateOrientation.VERTICAL
-    assert engine.state.player.position == Vec(8, 24)
+    assert engine.state.player.position == Vec(8, 9)
 
 
 def test_post_gate_parallel_to_movement_does_not_rotate() -> None:
@@ -326,4 +328,4 @@ def test_post_gate_parallel_to_movement_does_not_rotate() -> None:
     engine.step(Action.RIGHT)
 
     assert engine.state.gates[0].orientation is GateOrientation.HORIZONTAL
-    assert engine.state.player.position == Vec(24, 8)
+    assert engine.state.player.position == Vec(9, 8)

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from ladybug.config import GameConfig, LevelParams
 from ladybug.core.entities import CollectibleState, PlayerState
-from ladybug.core.state import GameState
+from ladybug.core.state import GameState, cell_center, home_enemies
 from ladybug.types import GameEvent, ItemType, Vec
 
 Outcome = tuple[GameState, tuple[GameEvent, ...]]
@@ -112,16 +112,28 @@ def _lose_life(state: GameState, config: GameConfig) -> Outcome:
     return state, events
 
 
-def respawn(state: GameState) -> GameState:
-    """Put the player back on the start cell; collected items stay collected."""
+def respawn(state: GameState, config: GameConfig) -> GameState:
+    """Reset positions and enemy timers; collected items stay collected."""
 
-    half = state.cell_size // 2
-    start = state.maze.player_start
-    position = Vec(
-        start.x * state.cell_size + half,
-        start.y * state.cell_size + half,
+    start = cell_center(state.maze.player_start, state.cell_size)
+    return replace(
+        state,
+        player=PlayerState(start),
+        enemies=home_enemies(state.maze, config),
+        enemy_tick=0,
+        freeze_ticks=0,
     )
-    return replace(state, player=PlayerState(position))
+
+
+def check_collision(state: GameState, config: GameConfig) -> Outcome:
+    """Take a life when a released enemy touches the player, even frozen."""
+
+    player = state.player.position
+    for enemy in state.enemies:
+        gap = abs(enemy.position.x - player.x) + abs(enemy.position.y - player.y)
+        if enemy.released and gap < config.collision_distance:
+            return _lose_life(state, config)
+    return state, ()
 
 
 def _collect(state: GameState, item: CollectibleState, config: GameConfig) -> Outcome:

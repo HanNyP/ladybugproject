@@ -13,6 +13,20 @@ from ladybug.core.maze import Maze
 from ladybug.types import ItemType, Vec
 
 
+def cell_center(cell: Vec, cell_size: int) -> Vec:
+    """Return the sub-unit position of a cell center."""
+
+    half = cell_size // 2
+    return Vec(cell.x * cell_size + half, cell.y * cell_size + half)
+
+
+def home_enemies(maze: Maze, config: GameConfig) -> tuple[EnemyState, ...]:
+    """Return every enemy waiting in the box."""
+
+    home = cell_center(maze.enemy_box, config.cell_size)
+    return tuple(EnemyState(home) for _ in config.enemy_strategies)
+
+
 @dataclass(frozen=True, slots=True)
 class GameState:
     """Complete immutable snapshot of a game state."""
@@ -37,6 +51,8 @@ class GameState:
     vegetable_spawned: bool = False
     game_over: bool = False
     params: LevelParams = LevelParams()
+    enemy_tick: int = 0
+    rng_state: tuple[object, ...] | None = None
 
     @classmethod
     def from_maze(
@@ -69,10 +85,7 @@ class GameState:
             for index, position in enumerate(maze.letters)
         )
 
-        enemies = tuple(
-            EnemyState(maze.enemy_box)
-            for _ in range(4)
-        )
+        enemies = home_enemies(maze, game_config)
         gate_states: list[GateState] = []
         gate_pair_by_position: dict[Vec, tuple[int, Vec]] = {}
         for pair_id, pair in enumerate(maze.gate_pairs):
@@ -97,17 +110,15 @@ class GameState:
         return cls(
             maze=maze,
             player=PlayerState(
-                Vec(
-                    maze.player_start.x * game_config.cell_size
-                    + game_config.cell_size // 2,
-                    maze.player_start.y * game_config.cell_size
-                    + game_config.cell_size // 2,
-                )
+                cell_center(maze.player_start, game_config.cell_size)
             ),
             enemies=enemies,
             collectibles=tuple(collectibles),
             gates=gates,
             lives=game_config.initial_lives,
             level=level,
+            params=game_config.level_params[
+                min(level, len(game_config.level_params)) - 1
+            ],
             cell_size=game_config.cell_size,
         )

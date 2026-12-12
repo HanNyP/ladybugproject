@@ -6,13 +6,18 @@ from ladybug.config import GameConfig
 from ladybug.core.state import GameState
 from ladybug.types import ItemType, Vec
 from ladybug.ui import sprites
+from ladybug.ui.debug import draw_debug
 from ladybug.ui.hud import draw_hud
 
 BACKGROUND_COLOR = (18, 24, 42)
 CORRIDOR_COLOR = (28, 38, 64)
 
 
-def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
+def draw(  # noqa: C901
+    surface: pygame.Surface,
+    state: GameState,
+    debug: bool = False,
+) -> None:
     """Render a state without modifying it."""
 
     config = GameConfig()
@@ -61,5 +66,8 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
     # La coccinelle disparaît pendant la séquence de mort.
     if state.death_ticks == 0 and not state.game_over:
         sprites.draw_player(surface, state.player.position, cell)
+
+    if debug:
+        draw_debug(surface, state)
 
     draw_hud(surface, state, config, state.maze.height * cell)

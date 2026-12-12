@@ -9,9 +9,10 @@ import numpy as np
 
 from ladybug.config import GameConfig
 from ladybug.core import rules
+from ladybug.core.enemy_ai import update_enemies
 from ladybug.core.events import step_reward
 from ladybug.core.maze import Maze
-from ladybug.core.movement import move_player
+from ladybug.core.movement import ACTION_DIRECTIONS, move_player
 from ladybug.core.observation import Observation, make_observation
 from ladybug.core.state import GameState
 from ladybug.types import Action, GameEvent
@@ -74,7 +75,7 @@ class GameEngine:
         elif previous.death_ticks > 0:
             state = replace(state, death_ticks=previous.death_ticks - 1)
             if state.death_ticks == 0:
-                state = rules.respawn(state)
+                state = rules.respawn(state, self.config)
         else:
             player, gates = move_player(
                 previous.player,
@@ -89,6 +90,8 @@ class GameEngine:
             state = replace(state, player=player, gates=gates)
             state, rule_events = rules.apply_rules(state, self.config)
             events += rule_events
+            state, enemy_events = self._run_enemies(state, events)
+            events += enemy_events
 
         self._state = state
         reward = (
@@ -110,12 +113,33 @@ class GameEngine:
             info={"tick": self._state.tick},
         )
 
+    def _run_enemies(
+        self,
+        state: GameState,
+        events: tuple[GameEvent, ...],
+    ) -> tuple[GameState, tuple[GameEvent, ...]]:
+        """Check contact, move the enemies, then check contact again."""
+
+        over = (GameEvent.PLAYER_DIED, GameEvent.LEVEL_CLEARED)
+        if any(event in events for event in over):
+            return state, ()
+        state, hit = rules.check_collision(state, self.config)
+        if hit:
+            return state, hit
+        state, released = update_enemies(state, self.config, self._rng)
+        state, hit = rules.check_collision(state, self.config)
+        return state, released + hit
+
     def legal_actions(self) -> tuple[Action, ...]:
         """Return actions that can alter the current state."""
 
         actions: list[Action] = [Action.NOOP]
         if self._state.game_over or self._state.death_ticks > 0:
             return tuple(actions)
+        # Un reste plein garantit qu'au moins un pas est tenté.
+        player_now = replace(
+            self._state.player, movement_remainder=self.config.speed_divisor
+        )
         for action in (
             Action.UP,
             Action.DOWN,
@@ -123,18 +147,17 @@ class GameEngine:
             Action.RIGHT,
         ):
             player, gates = move_player(
-                self._state.player,
+                player_now,
                 self._state.maze,
                 self._state.gates,
                 self._state.enemies,
                 action,
                 self.config,
             )
-            if player.position != self._state.player.position:
-                actions.append(action)
-            elif player.direction != self._state.player.direction:
-                actions.append(action)
-            elif gates != self._state.gates:
+            moved = player.position != player_now.position
+            if player.direction is ACTION_DIRECTIONS[action] and (
+                moved or gates != self._state.gates
+            ):
                 actions.append(action)
         return tuple(actions)
 
@@ -149,14 +172,16 @@ class GameEngine:
         return cloned
 
     def snapshot(self) -> GameState:
-        """Return an independent copy of the current state."""
+        """Return an independent copy of the state and random generator."""
 
-        return copy.deepcopy(self._state)
+        return replace(copy.deepcopy(self._state), rng_state=self._rng.getstate())
 
     def restore(self, state: GameState) -> None:
         """Restore a copied game state."""
 
-        self._state = copy.deepcopy(state)
+        if state.rng_state is not None:
+            self._rng.setstate(state.rng_state)
+        self._state = replace(copy.deepcopy(state), rng_state=None)
 
     @property
     def state(self) -> GameState:
