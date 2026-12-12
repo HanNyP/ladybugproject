@@ -1,0 +1,45 @@
+"""Static pygame renderer for Ladybug state."""
+
+import pygame
+
+from ladybug.config import GameConfig
+from ladybug.core.state import GameState
+from ladybug.types import ItemType, Vec
+from ladybug.ui import sprites
+
+BACKGROUND_COLOR = (18, 24, 42)
+CORRIDOR_COLOR = (28, 38, 64)
+
+
+def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
+    """Render a state without modifying it."""
+
+    cell = GameConfig().cell_size
+    surface.fill(BACKGROUND_COLOR)
+
+    for y, row in enumerate(state.maze.grid):
+        for x, character in enumerate(row):
+            position = Vec(x, y)
+            rect = pygame.Rect(x * cell, y * cell, cell, cell)
+            if character == "#":
+                sprites.draw_wall(surface, position, cell)
+            else:
+                pygame.draw.rect(surface, CORRIDOR_COLOR, rect)
+
+    for dot in state.maze.dots:
+        sprites.draw_dot(surface, dot, cell)
+
+    for collectible in state.collectibles:
+        if collectible.kind is ItemType.HEART:
+            sprites.draw_heart(surface, collectible.position, cell)
+        elif collectible.kind is ItemType.LETTER:
+            sprites.draw_letter(surface, collectible.position, cell)
+        elif collectible.kind is ItemType.SKULL:
+            sprites.draw_skull(surface, collectible.position, cell)
+        elif collectible.kind is ItemType.VEGETABLE:
+            sprites.draw_vegetable(surface, collectible.position, cell)
+
+    for gate in state.gates:
+        sprites.draw_gate(surface, gate.position, gate.orientation, cell)
+
+    sprites.draw_player(surface, state.player.position, cell)
