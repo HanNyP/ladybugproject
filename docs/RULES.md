@@ -115,3 +115,24 @@ Les valeurs numériques ci-dessous sont centralisées dans `src/ladybug/config.p
 - Toucher une extrémité d'une paire pivote simultanément ses deux membres de 90 degrés.
 - Une porte jumelée reste bloquée si l'une de ses cellules est occupée par un ennemi.
 - Les rotations conservent l'ensemble lié entre les membres de la paire.
+
+## Murs fins entre les cellules
+
+- Après la grille, une ligne `---` puis une seconde grille de mêmes dimensions (facultatif).
+- `.` : aucun mur ; `|` : mur à droite de la cellule ; `_` : mur en bas ; `L` : les deux.
+- Un mur bloque uniquement le passage par ce côté, dans les deux sens.
+
+## Portes sur plot
+
+- Troisième grille facultative, après une seconde ligne `---`.
+- `-` ou `|` : porte horizontale ou verticale centrée sur le coin bas droit de la cellule.
+- Pousser un bras fait pivoter la porte de 90 degrés.
+
+## Phase 3 : score et progression (sans ennemis)
+
+- TODO(validate) : une lettre commune (E, A) compte pour SPECIAL et EXTRA ; les lettres suivent le cycle `SPECIALXTR`.
+- TODO(validate) : le légume apparaît après 900 ticks, au « V » ou à défaut dans la boîte centrale.
+- TODO(validate) : un crâne disparaît après avoir coûté une vie.
+- TODO(validate) : le multiplicateur est conservé d'un niveau à l'autre et remis à zéro à la mort.
+- TODO(validate) : récompense = points gagnés × `score_scale` / 100, moins pénalités, plus bonus de niveau.
+- `ENEMY_RELEASED` n'est pas encore émis ; le gel est compté mais sans effet.

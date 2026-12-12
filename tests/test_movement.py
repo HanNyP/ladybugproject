@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pygame
+import pytest
 
 from ladybug.config import GameConfig
 from ladybug.core.engine import GameEngine, StepResult
@@ -10,7 +11,7 @@ from ladybug.core.entities import EnemyState
 from ladybug.core.maze import Maze
 from ladybug.core.movement import move_player
 from ladybug.core.state import GameState
-from ladybug.types import Action, GateOrientation, Vec
+from ladybug.types import Action, Direction, GateOrientation, Vec
 from ladybug.ui.input import action_from_key
 
 
@@ -31,7 +32,7 @@ def make_engine(text: str) -> GameEngine:
 def test_straight_movement_and_wall_stop() -> None:
     """The player advances along a corridor and stops at a wall."""
 
-    engine = make_engine("#######\n#P....#\n#######")
+    engine = make_engine("#######\n#P    #\n#######")
 
     for _ in range(30):
         engine.step(Action.RIGHT)
@@ -270,3 +271,59 @@ def test_wall_in_front_refuses_movement_in_all_directions() -> None:
         )
         assert updated.position == start
         assert gates == state.gates
+
+
+@pytest.mark.parametrize(
+    ("walls", "action"),
+    [
+        ("...\n.|.\n...", Action.RIGHT),
+        ("...\n|..\n...", Action.LEFT),
+        ("...\n._.\n...", Action.DOWN),
+        ("._.\n...\n...", Action.UP),
+    ],
+)
+def test_edge_wall_blocks_crossing(walls: str, action: Action) -> None:
+    """A wall on a cell side stops the player from crossing that side."""
+
+    engine = make_engine("...\n.P.\n...\n---\n" + walls)
+    facing = Direction[action.name]
+    player = replace(
+        engine.state.player, direction=facing, desired_direction=facing
+    )
+    engine.restore(replace(engine.state, player=player))
+
+    engine.step(action)
+
+    assert engine.state.player.position == player.position
+
+
+def test_edge_wall_only_blocks_its_own_side() -> None:
+    """A wall below a cell leaves sideways movement through that cell free."""
+
+    engine = make_engine("...\n.P.\n...\n---\n...\n._.\n...")
+
+    engine.step(Action.RIGHT)
+
+    assert engine.state.player.position == Vec(40, 24)
+
+
+def test_post_gate_rotates_when_its_arm_is_pushed() -> None:
+    """Pushing an arm of a post gate turns it and lets the player through."""
+
+    engine = make_engine("P.\n..\n---\n..\n..\n---\n-.\n..")
+
+    engine.step(Action.DOWN)
+
+    assert engine.state.gates[0].orientation is GateOrientation.VERTICAL
+    assert engine.state.player.position == Vec(8, 24)
+
+
+def test_post_gate_parallel_to_movement_does_not_rotate() -> None:
+    """Moving along a post gate bar leaves it unchanged."""
+
+    engine = make_engine("P.\n..\n---\n..\n..\n---\n-.\n..")
+
+    engine.step(Action.RIGHT)
+
+    assert engine.state.gates[0].orientation is GateOrientation.HORIZONTAL
+    assert engine.state.player.position == Vec(24, 8)

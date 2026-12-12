@@ -6,9 +6,7 @@ from ladybug.types import (
     Direction,
     GateOrientation,
     ItemType,
-    LetterType,
     Vec,
-    WallOrientation,
 )
 
 
@@ -38,6 +36,7 @@ class GateState:
     orientation: GateOrientation
     pair_id: int = -1
     partner_position: Vec | None = None
+    on_post: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,12 +45,4 @@ class CollectibleState:
 
     position: Vec
     kind: ItemType
-    letter: LetterType | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class WallState:
-    """One fixed unidimensional wall line."""
-
-    position: Vec
-    orientation: WallOrientation
+    letter: str | None = None

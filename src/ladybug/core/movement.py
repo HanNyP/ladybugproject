@@ -5,13 +5,7 @@ from dataclasses import replace
 from ladybug.config import GameConfig
 from ladybug.core.entities import GateState, PlayerState
 from ladybug.core.maze import Maze
-from ladybug.types import (
-    Action,
-    Direction,
-    GateOrientation,
-    Vec,
-    WallOrientation,
-)
+from ladybug.types import Action, Direction, GateOrientation, Vec
 
 ACTION_DIRECTIONS: dict[Action, Direction | None] = {
     Action.NOOP: None,
@@ -107,15 +101,28 @@ def _gate_occupied(
     return False
 
 
-def _fixed_wall_blocked(maze: Maze, target: Vec, direction: Direction) -> bool:
-    """Return whether a fixed wall in a target cell crosses movement."""
+def _push_post_gate(
+    gates: tuple[GateState, ...],
+    cell: Vec,
+    direction: Direction,
+) -> tuple[GateState, ...]:
+    """Rotate the post gate whose bar closes the side being crossed."""
 
-    for position, orientation in maze.fixed_walls:
-        if position == target:
-            if direction in (Direction.UP, Direction.DOWN):
-                return orientation is WallOrientation.HORIZONTAL
-            return orientation is WallOrientation.VERTICAL
-    return False
+    if direction in (Direction.UP, Direction.DOWN):
+        row = cell.y - 1 if direction is Direction.UP else cell.y
+        posts = (Vec(cell.x - 1, row), Vec(cell.x, row))
+        closed, opened = GateOrientation.HORIZONTAL, GateOrientation.VERTICAL
+    else:
+        column = cell.x - 1 if direction is Direction.LEFT else cell.x
+        posts = (Vec(column, cell.y - 1), Vec(column, cell.y))
+        closed, opened = GateOrientation.VERTICAL, GateOrientation.HORIZONTAL
+
+    return tuple(
+        replace(gate, orientation=opened)
+        if gate.on_post and gate.position in posts and gate.orientation is closed
+        else gate
+        for gate in gates
+    )
 
 
 def move_player(  # noqa: C901
@@ -143,8 +150,11 @@ def move_player(  # noqa: C901
     if direction != desired:
         if _near_turn_axis(player.position, desired, config):
             center_position = _snap_at_turn(player.position, desired, config)
-            target = _cell_ahead(center_position, desired, config.cell_size)
-            if maze.is_passable(target):
+            turn_cell = Vec(
+                center_position.x // config.cell_size,
+                center_position.y // config.cell_size,
+            )
+            if maze.can_move(turn_cell, desired):
                 player = replace(player, position=center_position)
                 direction = desired
 
@@ -152,21 +162,7 @@ def move_player(  # noqa: C901
         player.position.x // config.cell_size,
         player.position.y // config.cell_size,
     )
-    adjacent_cell = Vec(
-        current_cell.x + subunit_delta(direction).x,
-        current_cell.y + subunit_delta(direction).y,
-    )
-    if not maze.is_passable(adjacent_cell):
-        return (
-            replace(
-                player,
-                direction=direction,
-                desired_direction=desired,
-                movement_remainder=0,
-            ),
-            gates,
-        )
-    if _fixed_wall_blocked(maze, adjacent_cell, direction):
+    if not maze.can_move(current_cell, direction):
         return (
             replace(
                 player,
@@ -179,20 +175,20 @@ def move_player(  # noqa: C901
 
     remainder = config.cell_size
     position = player.position
-    updated_gates = list(gates)
+    updated_gates = list(_push_post_gate(gates, current_cell, direction))
 
     while remainder > 0:
         current_cell = Vec(position.x // config.cell_size,
                            position.y // config.cell_size)
         target_cell = _cell_ahead(position, direction, config.cell_size)
 
-        if not maze.is_passable(target_cell):
+        if target_cell != current_cell and not maze.can_move(current_cell, direction):
             remainder = 0
             break
 
         gate_index = next(
             (index for index, gate in enumerate(updated_gates)
-             if gate.position == target_cell),
+             if not gate.on_post and gate.position == target_cell),
             None,
         )
         if gate_index is not None:

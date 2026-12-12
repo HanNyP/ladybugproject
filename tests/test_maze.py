@@ -46,7 +46,6 @@ def test_initial_state_counts_items() -> None:
         + len(maze.hearts)
         + len(maze.letters)
         + len(maze.skulls)
-        + 1
     )
     assert len(state.collectibles) == expected_collectibles
     assert len(state.enemies) == 4
@@ -97,4 +96,4 @@ def test_collectible_kind_counts() -> None:
     assert kinds.count(ItemType.HEART) == len(maze.hearts)
     assert kinds.count(ItemType.LETTER) == len(maze.letters)
     assert kinds.count(ItemType.SKULL) == len(maze.skulls)
-    assert kinds.count(ItemType.VEGETABLE) == 1
+    assert kinds.count(ItemType.VEGETABLE) == 0

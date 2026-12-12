@@ -37,13 +37,13 @@ def make_observation(  # noqa: C901
         for x, character in enumerate(row):
             if character == "#":
                 grid[0, y, x] = 1
-            elif character == ".":
-                grid[1, y, x] = 1
 
     for collectible in state.collectibles:
         x = collectible.position.x
         y = collectible.position.y
-        if collectible.kind is ItemType.HEART:
+        if collectible.kind is ItemType.DOT:
+            grid[1, y, x] = 1
+        elif collectible.kind is ItemType.HEART:
             grid[2, y, x] = 1
         elif collectible.kind is ItemType.LETTER:
             grid[3, y, x] = 1

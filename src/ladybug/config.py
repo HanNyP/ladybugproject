@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 class RewardConfig:
     """Rewards and penalties returned by the engine step."""
 
+    # TODO(validate): pourcentage du score gagné converti en récompense.
     score_scale: int = 100
     death_penalty: int = 100
     level_cleared_bonus: int = 1000
@@ -48,6 +49,8 @@ class GameConfig:
     dot_score: int = 10
     heart_score: int = 100
     heart_multipliers: tuple[int, ...] = (1, 2, 3, 5)
+    # TODO(validate): ordre d'apparition des lettres, repris d'un niveau à l'autre.
+    letter_cycle: str = "SPECIALXTR"
 
     special_word: str = "SPECIAL"
     extra_word: str = "EXTRA"
@@ -58,6 +61,8 @@ class GameConfig:
 
     # TODO(validate): apparition provisoire après trois ennemis relâchés.
     vegetable_release_enemy_count: int = 3
+    # TODO(validate): délai d'apparition (équivaut à trois relâchements d'ennemis).
+    vegetable_spawn_delay_ticks: int = 900
     # TODO(validate): durée provisoire de gel après la prise du légume.
     vegetable_freeze_ticks: int = 300
     # TODO(validate): valeurs provisoires du bonus selon le niveau.
