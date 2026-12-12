@@ -44,7 +44,7 @@ class GameEngine:
             Path(__file__).resolve().parents[3]
             / "data"
             / "levels"
-            / "level_01.txt"
+            / "level_02.txt"
         )
         self._level_path = Path(level_path) if level_path is not None else default_level
         self._state = GameState.from_maze(Maze.load(self._level_path), self.config)

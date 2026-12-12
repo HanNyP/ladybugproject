@@ -21,7 +21,7 @@ def run(level_path: str | Path | None = None) -> None:
     selected_path = (
         Path(level_path)
         if level_path is not None
-        else LEVEL_DIRECTORY / "level_01.txt"
+        else LEVEL_DIRECTORY / "level_02.txt"
     )
     maze = Maze.load(selected_path)
     engine = GameEngine(GameConfig(), level_path=selected_path)
