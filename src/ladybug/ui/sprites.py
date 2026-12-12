@@ -2,9 +2,10 @@
 
 import pygame
 
-from ladybug.types import GateOrientation, Vec
+from ladybug.types import Direction, GateOrientation, Vec
 
 WALL_COLOR = (38, 52, 86)
+EDGE_WALL_COLOR = (120, 140, 200)
 DOT_COLOR = (235, 205, 120)
 HEART_COLOR = (220, 90, 110)
 LETTER_COLOR = (100, 190, 220)
@@ -20,6 +21,23 @@ def draw_wall(surface: pygame.Surface, position: Vec, cell: int) -> None:
     rect = pygame.Rect(position.x * cell, position.y * cell, cell, cell)
     pygame.draw.rect(surface, WALL_COLOR, rect)
     pygame.draw.rect(surface, (80, 96, 140), rect, 1)
+
+
+def draw_edge_wall(
+    surface: pygame.Surface,
+    position: Vec,
+    direction: Direction,
+    cell: int,
+) -> None:
+    """Draw a thin wall on one side of a cell."""
+
+    # Chaque mur est enregistré des deux côtés : on ne le dessine qu'une fois.
+    left = position.x * cell
+    top = position.y * cell
+    if direction is Direction.RIGHT:
+        pygame.draw.rect(surface, EDGE_WALL_COLOR, (left + cell - 1, top, 2, cell))
+    elif direction is Direction.DOWN:
+        pygame.draw.rect(surface, EDGE_WALL_COLOR, (left, top + cell - 1, cell, 2))
 
 
 def draw_dot(surface: pygame.Surface, position: Vec, cell: int) -> None:

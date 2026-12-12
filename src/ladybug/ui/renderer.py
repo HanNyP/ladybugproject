@@ -26,6 +26,9 @@ def draw(surface: pygame.Surface, state: GameState) -> None:  # noqa: C901
             else:
                 pygame.draw.rect(surface, CORRIDOR_COLOR, rect)
 
+    for position, direction in state.maze.walls:
+        sprites.draw_edge_wall(surface, position, direction, cell)
+
     for dot in state.maze.dots:
         sprites.draw_dot(surface, dot, cell)
 

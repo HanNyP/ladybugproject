@@ -8,7 +8,6 @@ from ladybug.types import (
     ItemType,
     LetterType,
     Vec,
-    WallOrientation,
 )
 
 
@@ -47,11 +46,3 @@ class CollectibleState:
     position: Vec
     kind: ItemType
     letter: LetterType | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class WallState:
-    """One fixed unidimensional wall line."""
-
-    position: Vec
-    orientation: WallOrientation

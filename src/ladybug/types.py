@@ -69,10 +69,3 @@ class GameEvent(IntEnum):
     EXTRA_LIFE = 9
     LEVEL_CLEARED = 10
     GAME_OVER = 11
-
-
-class WallOrientation(IntEnum):
-    """Fixed wall line orientation."""
-
-    HORIZONTAL = 1
-    VERTICAL = 2

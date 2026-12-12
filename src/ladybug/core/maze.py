@@ -4,9 +4,19 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
-from ladybug.types import GateOrientation, Vec, WallOrientation
+from ladybug.types import Direction, GateOrientation, Vec
 
-ALLOWED_CHARACTERS = frozenset("# .HLSPEV-|=:".replace(" ", " "))
+ALLOWED_CHARACTERS = frozenset("# .HLSPEV-|")
+WALL_SEPARATOR = "---"
+# Deuxième grille : murs sur le bord droit (|), bas (_) ou les deux (L).
+WALL_CHARACTERS = frozenset(".|_L")
+
+_OFFSETS = {
+    Direction.UP: (0, -1),
+    Direction.DOWN: (0, 1),
+    Direction.LEFT: (-1, 0),
+    Direction.RIGHT: (1, 0),
+}
 
 
 class LevelFormatError(ValueError):
@@ -45,7 +55,7 @@ class Maze:
     skulls: tuple[Vec, ...]
     gates: tuple[tuple[Vec, GateOrientation], ...]
     gate_pairs: tuple[GatePair, ...] = ()
-    fixed_walls: tuple[tuple[Vec, WallOrientation], ...] = ()
+    walls: frozenset[tuple[Vec, Direction]] = frozenset()
 
     @property
     def width(self) -> int:
@@ -75,6 +85,10 @@ class Maze:
         """Parse and validate maze text."""
 
         lines = text.splitlines()
+        wall_lines: list[str] = []
+        if WALL_SEPARATOR in lines:
+            separator = lines.index(WALL_SEPARATOR)
+            lines, wall_lines = lines[:separator], lines[separator + 1 :]
         if not lines:
             raise LevelFormatError(source, 1, 1, "level is empty")
 
@@ -107,7 +121,6 @@ class Maze:
         letters: list[Vec] = []
         skulls: list[Vec] = []
         gates: list[tuple[Vec, GateOrientation]] = []
-        fixed_walls: list[tuple[Vec, WallOrientation]] = []
 
         for y, line in enumerate(lines):
             for x, character in enumerate(line):
@@ -130,10 +143,6 @@ class Maze:
                     gates.append((position, GateOrientation.HORIZONTAL))
                 elif character == "|":
                     gates.append((position, GateOrientation.VERTICAL))
-                elif character == "=":
-                    fixed_walls.append((position, WallOrientation.HORIZONTAL))
-                elif character == ":":
-                    fixed_walls.append((position, WallOrientation.VERTICAL))
 
         cls._require_one(source, lines, "P", player_positions)
 
@@ -167,10 +176,49 @@ class Maze:
             skulls=tuple(skulls),
             gates=tuple(gates),
             gate_pairs=tuple(gate_pairs),
-            fixed_walls=tuple(fixed_walls),
+            walls=cls._parse_walls(source, lines, wall_lines),
         )
         maze.validate_connected(source)
         return maze
+
+    @staticmethod
+    def _parse_walls(
+        source: str | Path,
+        lines: list[str],
+        wall_lines: list[str],
+    ) -> frozenset[tuple[Vec, Direction]]:
+        """Parse the optional edge-wall grid, storing both sides of each wall."""
+
+        if not wall_lines:
+            return frozenset()
+        first_line = len(lines) + 2
+        width = len(lines[0])
+        if len(wall_lines) != len(lines):
+            raise LevelFormatError(
+                source, first_line, 1, f"wall grid needs {len(lines)} rows"
+            )
+
+        walls: set[tuple[Vec, Direction]] = set()
+        for y, line in enumerate(wall_lines):
+            if len(line) != width:
+                raise LevelFormatError(
+                    source, first_line + y, 1, f"wall row needs {width} columns"
+                )
+            for x, character in enumerate(line):
+                if character not in WALL_CHARACTERS:
+                    raise LevelFormatError(
+                        source,
+                        first_line + y,
+                        x + 1,
+                        f"unsupported wall character {character!r}",
+                    )
+                if character in "|L":
+                    walls.add((Vec(x, y), Direction.RIGHT))
+                    walls.add((Vec(x + 1, y), Direction.LEFT))
+                if character in "_L":
+                    walls.add((Vec(x, y), Direction.DOWN))
+                    walls.add((Vec(x, y + 1), Direction.UP))
+        return frozenset(walls)
 
     @staticmethod
     def _require_one(
@@ -209,6 +257,19 @@ class Maze:
 
         return self.in_bounds(position) and not self.is_wall(position)
 
+    def neighbor(self, position: Vec, direction: Direction) -> Vec:
+        """Return the adjacent cell in a direction."""
+
+        dx, dy = _OFFSETS[direction]
+        return Vec(position.x + dx, position.y + dy)
+
+    def can_move(self, position: Vec, direction: Direction) -> bool:
+        """Return whether no wall or solid cell prevents a one-cell move."""
+
+        return (position, direction) not in self.walls and self.is_passable(
+            self.neighbor(position, direction)
+        )
+
     def is_symmetric(self) -> bool:
         """Return whether all grid rows mirror left to right."""
 
@@ -222,14 +283,9 @@ class Maze:
 
         while pending:
             current = pending.popleft()
-            for delta in (
-                Vec(0, -1),
-                Vec(0, 1),
-                Vec(-1, 0),
-                Vec(1, 0),
-            ):
-                neighbor = Vec(current.x + delta.x, current.y + delta.y)
-                if neighbor not in reached and self.is_passable(neighbor):
+            for direction in Direction:
+                neighbor = self.neighbor(current, direction)
+                if neighbor not in reached and self.can_move(current, direction):
                     reached.add(neighbor)
                     pending.append(neighbor)
 

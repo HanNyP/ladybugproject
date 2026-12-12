@@ -115,3 +115,9 @@ Les valeurs numériques ci-dessous sont centralisées dans `src/ladybug/config.p
 - Toucher une extrémité d'une paire pivote simultanément ses deux membres de 90 degrés.
 - Une porte jumelée reste bloquée si l'une de ses cellules est occupée par un ennemi.
 - Les rotations conservent l'ensemble lié entre les membres de la paire.
+
+## Murs fins entre les cellules
+
+- Après la grille, une ligne `---` puis une seconde grille de mêmes dimensions (facultatif).
+- `.` : aucun mur ; `|` : mur à droite de la cellule ; `_` : mur en bas ; `L` : les deux.
+- Un mur bloque uniquement le passage par ce côté, dans les deux sens.
