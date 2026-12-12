@@ -18,6 +18,7 @@ class PlayerState:
     direction: Direction = Direction.RIGHT
     desired_direction: Direction = Direction.RIGHT
     movement_remainder: int = 0
+    moving: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +27,10 @@ class EnemyState:
 
     position: Vec
     released: bool = False
+    direction: Direction = Direction.UP
+    movement_remainder: int = 0
+    target: Vec | None = None
+    may_reverse: bool = False
 
 
 @dataclass(frozen=True, slots=True)

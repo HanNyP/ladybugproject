@@ -1,15 +1,29 @@
 """Tests for scoring, lives and level progression."""
 
 
+from dataclasses import replace
+
 import pytest
 
-from helpers import engine_at
+from helpers import engine_at, walk
 from ladybug.config import GameConfig, RewardConfig
+from ladybug.core.engine import GameEngine, StepResult
 from ladybug.core.rules import level_params
 from ladybug.types import Action, GameEvent, ItemType, Vec
 from ladybug.ui.hud import hud_lines
 
 FAST_VEGETABLE = GameConfig(vegetable_spawn_delay_ticks=3)
+
+
+def move(engine: GameEngine, action: Action) -> StepResult:
+    """Travel one cell and merge the events and rewards of its ticks."""
+
+    results = walk(engine, action)
+    return replace(
+        results[-1],
+        events=tuple(e for result in results for e in result.events),
+        reward=sum(result.reward for result in results),
+    )
 
 
 def letter_engine(letter: str, **overrides: object):  # type: ignore[no-untyped-def]
@@ -24,14 +38,14 @@ def test_dot_scores_ten_once() -> None:
 
     engine = engine_at()
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.score == 10
     assert result.events == (GameEvent.DOT_EATEN,)
     assert result.reward == 10.0
     assert result.observation.grid[1, 0, 1] == 0
-    engine.step(Action.LEFT)
-    engine.step(Action.RIGHT)
+    move(engine, Action.LEFT)
+    move(engine, Action.RIGHT)
     assert engine.state.score == 10
 
 
@@ -42,7 +56,7 @@ def test_heart_multiplier_progresses_and_caps() -> None:
     scores = []
     for _ in range(5):
         before = engine.state.score
-        engine.step(Action.RIGHT)
+        move(engine, Action.RIGHT)
         scores.append(engine.state.score - before)
 
     assert scores == [100, 200, 300, 500, 500]
@@ -54,7 +68,7 @@ def test_letter_is_recorded_in_every_word_needing_it() -> None:
 
     engine = letter_engine("E")
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.special_letters == {"E"}
     assert engine.state.extra_letters == {"E"}
@@ -67,7 +81,7 @@ def test_letter_already_taken_only_scores() -> None:
 
     engine = letter_engine("S", special_letters=frozenset("S"))
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.special_letters == {"S"}
     assert engine.state.score == 500
@@ -86,7 +100,7 @@ def test_completed_word_awards_lives_and_resets(
 
     engine = letter_engine(letter, **{field: frozenset(found)})
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.lives == lives
     assert getattr(engine.state, field) == frozenset()
@@ -102,7 +116,7 @@ def test_special_and_extra_completed_on_the_same_tick() -> None:
         extra_letters=frozenset("EXTR"),
     )
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.lives == 3 + 3 + 1
     assert result.events.count(GameEvent.EXTRA_LIFE) == 2
@@ -123,11 +137,12 @@ def test_vegetable_appears_after_delay_and_freezes() -> None:
     engine.step(Action.NOOP)
     assert vegetables() == 1
 
-    engine.step(Action.RIGHT)
-    result = engine.step(Action.RIGHT)
+    move(engine, Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert engine.state.score == 100
-    assert engine.state.freeze_ticks == 300
+    # Ramassé au 8e tick de la case : il reste 300 - 8 ticks de gel.
+    assert engine.state.freeze_ticks == 292
     assert GameEvent.VEGETABLE_EATEN in result.events
     assert GameEvent.ENEMIES_FROZEN in result.events
     engine.step(Action.NOOP)
@@ -140,7 +155,7 @@ def test_vegetable_value_depends_on_level(level: int, value: int) -> None:
 
     engine = engine_at("PV  ", FAST_VEGETABLE, level_number=level, level_tick=2)
 
-    engine.step(Action.RIGHT)
+    move(engine, Action.RIGHT)
 
     assert engine.state.score == value
 
@@ -149,10 +164,10 @@ def test_skull_costs_a_life_then_respawns() -> None:
     """Death lasts 120 ticks, resets the multiplier and keeps collected items."""
 
     engine = engine_at(".PS..", multiplier_index=2)
-    engine.step(Action.LEFT)
+    move(engine, Action.LEFT)
 
-    result = engine.step(Action.RIGHT)
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert result.events == (GameEvent.PLAYER_DIED,)
     assert result.reward == -100.0
@@ -173,7 +188,7 @@ def test_last_life_ends_the_game() -> None:
 
     engine = engine_at("PS..", lives=1)
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert result.terminated
     assert result.events == (GameEvent.PLAYER_DIED, GameEvent.GAME_OVER)
@@ -192,7 +207,7 @@ def test_level_is_cleared_on_the_last_goal(last: str) -> None:
         special_letters=frozenset("P"),
     )
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     state = engine.state
     assert GameEvent.LEVEL_CLEARED in result.events
@@ -211,7 +226,7 @@ def test_level_not_cleared_while_a_heart_remains() -> None:
 
     engine = engine_at("P.H")
 
-    result = engine.step(Action.RIGHT)
+    result = move(engine, Action.RIGHT)
 
     assert GameEvent.LEVEL_CLEARED not in result.events
     assert engine.state.level == 1
@@ -231,14 +246,16 @@ def test_reward_follows_reward_config() -> None:
 
     config = GameConfig(reward=RewardConfig(score_scale=50, tick_penalty=1))
 
-    assert engine_at(config=config).step(Action.RIGHT).reward == 4.0
+    engine = engine_at(config=config)
+
+    assert move(engine, Action.RIGHT).reward == 4.0 - 15
 
 
 def test_best_score_survives_reset() -> None:
     """The session best is kept when a new game starts."""
 
     engine = engine_at()
-    engine.step(Action.RIGHT)
+    move(engine, Action.RIGHT)
 
     engine.reset()
 

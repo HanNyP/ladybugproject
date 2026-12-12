@@ -45,6 +45,7 @@ def run(level_path: str | Path | None = None) -> None:
     accumulator_ms = 0
     tick_ms = 1000 // GameConfig().logical_fps
     pending_action = Action.NOOP
+    debug = False
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -52,6 +53,8 @@ def run(level_path: str | Path | None = None) -> None:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
+                elif event.key == pygame.K_F1:
+                    debug = not debug
                 elif not getattr(event, "repeat", False):
                     pending_action = action_from_key(event.key)
 
@@ -62,7 +65,7 @@ def run(level_path: str | Path | None = None) -> None:
             pending_action = Action.NOOP
             accumulator_ms -= tick_ms
 
-        draw(surface, engine.state)
+        draw(surface, engine.state, debug)
         window_size = window.get_size()
         integer_scale = max(
             1,

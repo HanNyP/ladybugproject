@@ -61,12 +61,10 @@ def make_observation(  # noqa: C901
     grid[7, player_y, player_x] = 1
 
     for enemy in state.enemies:
-        enemy_x = enemy.position.x
-        enemy_y = enemy.position.y
-        if enemy_x >= width or enemy_y >= height:
-            enemy_x = enemy_x // state.cell_size
-            enemy_y = enemy_y // state.cell_size
-        grid[8, enemy_y, enemy_x] = 1
+        if enemy.released:
+            enemy_x = enemy.position.x // state.cell_size
+            enemy_y = enemy.position.y // state.cell_size
+            grid[8, enemy_y, enemy_x] = 1
 
     features = np.asarray(
         (

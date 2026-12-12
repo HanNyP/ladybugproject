@@ -135,10 +135,10 @@ def draw_post_gate(
 
 
 def draw_enemy(surface: pygame.Surface, position: Vec, cell: int) -> None:
-    """Draw a provisional enemy at a cell position."""
+    """Draw a provisional enemy centered on a sub-unit position."""
 
-    left = position.x * cell
-    top = position.y * cell
+    left = position.x - cell // 2
+    top = position.y - cell // 2
     pygame.draw.ellipse(surface, ENEMY_COLOR, (left + 3, top + 2, 10, 12))
 
 

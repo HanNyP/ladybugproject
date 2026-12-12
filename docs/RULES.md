@@ -136,3 +136,12 @@ Les valeurs numériques ci-dessous sont centralisées dans `src/ladybug/config.p
 - TODO(validate) : le multiplicateur est conservé d'un niveau à l'autre et remis à zéro à la mort.
 - TODO(validate) : récompense = points gagnés × `score_scale` / 100, moins pénalités, plus bonus de niveau.
 - `ENEMY_RELEASED` n'est pas encore émis ; le gel est compté mais sans effet.
+
+## Phase 4 : ennemis et mort
+
+- La coccinelle avance en continu ; une direction reste demandée jusqu'à la suivante.
+- Une vitesse vaut `valeur / speed_divisor` sous-unités par tick (joueur 4/4, ennemis 3/4).
+- Chaque phase de patrouille (coins) précède une phase de poursuite.
+- TODO(validate) : contact sous 8 sous-unités ; +1 de vitesse toutes les 30 s, plafonnée.
+- TODO(validate) : le gel suspend aussi le minuteur de relâche et les phases.
+- Une porte ne pivote pas si un ennemi est à cheval sur l'une de ses cases.

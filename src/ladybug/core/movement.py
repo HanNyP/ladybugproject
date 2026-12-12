@@ -1,9 +1,9 @@
-"""Integer grid-aligned player movement and gate interaction."""
+"""Integer sub-unit player movement and gate interaction."""
 
 from dataclasses import replace
 
 from ladybug.config import GameConfig
-from ladybug.core.entities import GateState, PlayerState
+from ladybug.core.entities import EnemyState, GateState, PlayerState
 from ladybug.core.maze import Maze
 from ladybug.types import Action, Direction, GateOrientation, Vec
 
@@ -15,271 +15,257 @@ ACTION_DIRECTIONS: dict[Action, Direction | None] = {
     Action.RIGHT: Direction.RIGHT,
 }
 
+REVERSE: dict[Direction, Direction] = {
+    Direction.UP: Direction.DOWN,
+    Direction.DOWN: Direction.UP,
+    Direction.LEFT: Direction.RIGHT,
+    Direction.RIGHT: Direction.LEFT,
+}
+
+_DELTAS: dict[Direction, Vec] = {
+    Direction.UP: Vec(0, -1),
+    Direction.DOWN: Vec(0, 1),
+    Direction.LEFT: Vec(-1, 0),
+    Direction.RIGHT: Vec(1, 0),
+}
+
+_VERTICAL = (Direction.UP, Direction.DOWN)
+
 
 def direction_delta(direction: Direction) -> Vec:
-    """Return the integer cell displacement for a direction."""
+    """Return the unit displacement for a direction."""
 
-    return {
-        Direction.UP: Vec(0, -1),
-        Direction.DOWN: Vec(0, 1),
-        Direction.LEFT: Vec(-1, 0),
-        Direction.RIGHT: Vec(1, 0),
-    }[direction]
+    return _DELTAS[direction]
 
 
-def subunit_delta(direction: Direction) -> Vec:
-    """Return the one-subunit displacement for a direction."""
+def cell_of(position: Vec, cell_size: int) -> Vec:
+    """Return the cell containing a sub-unit position."""
 
-    return {
-        Direction.UP: Vec(0, -1),
-        Direction.DOWN: Vec(0, 1),
-        Direction.LEFT: Vec(-1, 0),
-        Direction.RIGHT: Vec(1, 0),
-    }[direction]
+    return Vec(position.x // cell_size, position.y // cell_size)
 
 
-def _is_reverse(first: Direction, second: Direction) -> bool:
-    return (first, second) in (
-        (Direction.UP, Direction.DOWN),
-        (Direction.DOWN, Direction.UP),
-        (Direction.LEFT, Direction.RIGHT),
-        (Direction.RIGHT, Direction.LEFT),
-    )
+def at_center(position: Vec, cell_size: int) -> bool:
+    """Return whether a position is exactly on a cell center."""
+
+    half = cell_size // 2
+    return position.x % cell_size == half and position.y % cell_size == half
 
 
-def _center_of(position: Vec, cell_size: int) -> Vec:
-    return Vec(position.x // cell_size * cell_size + cell_size // 2,
-               position.y // cell_size * cell_size + cell_size // 2)
+def step_position(position: Vec, direction: Direction) -> Vec:
+    """Move a position by one sub-unit."""
+
+    delta = _DELTAS[direction]
+    return Vec(position.x + delta.x, position.y + delta.y)
 
 
-def _near_turn_axis(position: Vec, direction: Direction, config: GameConfig) -> bool:
-    cell = config.cell_size
-    if direction in (Direction.LEFT, Direction.RIGHT):
-        center_y = position.y // cell * cell + cell // 2
-        return abs(position.y - center_y) <= config.turn_assist_tolerance
-    center_x = position.x // cell * cell + cell // 2
-    return abs(position.x - center_x) <= config.turn_assist_tolerance
+def _post_side(
+    cell: Vec, direction: Direction
+) -> tuple[tuple[Vec, Vec], GateOrientation]:
+    """Return the two posts and the bar orientation that close a cell side."""
+
+    if direction in _VERTICAL:
+        row = cell.y - 1 if direction is Direction.UP else cell.y
+        return (Vec(cell.x - 1, row), Vec(cell.x, row)), GateOrientation.HORIZONTAL
+    column = cell.x - 1 if direction is Direction.LEFT else cell.x
+    return (Vec(column, cell.y - 1), Vec(column, cell.y)), GateOrientation.VERTICAL
 
 
-def _snap_at_turn(position: Vec, direction: Direction, config: GameConfig) -> Vec:
-    cell = config.cell_size
-    if direction in (Direction.LEFT, Direction.RIGHT):
-        center_y = position.y // cell * cell + cell // 2
-        return Vec(position.x, center_y)
-    center_x = position.x // cell * cell + cell // 2
-    return Vec(center_x, position.y)
+def _crosses(gate: GateState, direction: Direction) -> bool:
+    """Return whether a cell gate bar lies across a movement axis."""
 
-
-def _cell_ahead(position: Vec, direction: Direction, cell_size: int) -> Vec:
-    delta = subunit_delta(direction)
-    ahead = Vec(position.x + delta.x, position.y + delta.y)
-    return Vec(ahead.x // cell_size, ahead.y // cell_size)
-
-
-def _gate_blocked(gate: GateState, direction: Direction) -> bool:
-    if direction in (Direction.UP, Direction.DOWN):
+    if direction in _VERTICAL:
         return gate.orientation is GateOrientation.HORIZONTAL
     return gate.orientation is GateOrientation.VERTICAL
 
 
-def _gate_occupied(
-    gate: GateState,
-    enemies: tuple[object, ...],
-    config: GameConfig,
+def gate_blocks(
+    gates: tuple[GateState, ...],
+    cell: Vec,
+    direction: Direction,
 ) -> bool:
-    for enemy in enemies:
-        position = getattr(enemy, "position", None)
-        if isinstance(position, Vec) and (
-            position == gate.position
-            or position
-            == Vec(
-                gate.position.x * config.cell_size + config.cell_size // 2,
-                gate.position.y * config.cell_size + config.cell_size // 2,
-            )
-        ):
+    """Return whether a closed gate prevents leaving a cell in a direction."""
+
+    posts, closed = _post_side(cell, direction)
+    delta = _DELTAS[direction]
+    target = Vec(cell.x + delta.x, cell.y + delta.y)
+    for gate in gates:
+        if gate.on_post:
+            if gate.position in posts and gate.orientation is closed:
+                return True
+        elif gate.position in (cell, target) and _crosses(gate, direction):
             return True
     return False
 
 
-def _push_post_gate(
+def _enemy_cells(enemy: EnemyState, cell_size: int) -> set[Vec]:
+    """Return the one or two cells a released enemy currently overlaps."""
+
+    half = cell_size // 2
+    x, y = enemy.position.x, enemy.position.y
+    return {
+        cell_of(Vec(x - half, y - half), cell_size),
+        cell_of(Vec(x + half - 1, y + half - 1), cell_size),
+    }
+
+
+def _gate_occupied(
+    gate: GateState,
+    enemies: tuple[EnemyState, ...],
+    config: GameConfig,
+) -> bool:
+    """Return whether rotating a gate would cut through a released enemy."""
+
+    x, y = gate.position.x, gate.position.y
+    block = {Vec(x, y), Vec(x + 1, y), Vec(x, y + 1), Vec(x + 1, y + 1)}
+    for enemy in enemies:
+        if not enemy.released:
+            continue
+        cells = _enemy_cells(enemy, config.cell_size)
+        if gate.on_post:
+            # Un ennemi à cheval sur deux cases du plot bloque la rotation.
+            if len(cells) == 2 and cells <= block:
+                return True
+        elif gate.position in cells:
+            return True
+    return False
+
+
+def _turned(orientation: GateOrientation) -> GateOrientation:
+    if orientation is GateOrientation.HORIZONTAL:
+        return GateOrientation.VERTICAL
+    return GateOrientation.HORIZONTAL
+
+
+def _rotate_cell_gate(
+    gates: list[GateState],
+    gate: GateState,
+) -> None:
+    """Rotate a cell gate, together with its partner when it has one."""
+
+    if gate.pair_id < 0:
+        gates[gates.index(gate)] = replace(gate, orientation=_turned(gate.orientation))
+        return
+
+    members = sorted(
+        (other for other in gates if other.pair_id == gate.pair_id),
+        key=lambda other: (other.position.x, other.position.y),
+    )
+    if gate.orientation is GateOrientation.HORIZONTAL:
+        middle_x = (members[0].position.x + members[1].position.x) // 2
+        positions = (
+            Vec(middle_x, gate.position.y),
+            Vec(middle_x, gate.position.y + 1),
+        )
+    else:
+        middle_y = (members[0].position.y + members[1].position.y) // 2
+        positions = (
+            Vec(gate.position.x, middle_y),
+            Vec(gate.position.x + 1, middle_y),
+        )
+    orientation = _turned(gate.orientation)
+    for member, position, partner in zip(
+        members, positions, reversed(positions), strict=True
+    ):
+        gates[gates.index(member)] = GateState(
+            position, orientation, gate.pair_id, partner
+        )
+
+
+def _push_gates(
     gates: tuple[GateState, ...],
     cell: Vec,
     direction: Direction,
-) -> tuple[GateState, ...]:
-    """Rotate the post gate whose bar closes the side being crossed."""
+    enemies: tuple[EnemyState, ...],
+    config: GameConfig,
+) -> tuple[GateState, ...] | None:
+    """Push the gates met when leaving a cell; None means the way stays shut."""
 
-    if direction in (Direction.UP, Direction.DOWN):
-        row = cell.y - 1 if direction is Direction.UP else cell.y
-        posts = (Vec(cell.x - 1, row), Vec(cell.x, row))
-        closed, opened = GateOrientation.HORIZONTAL, GateOrientation.VERTICAL
-    else:
-        column = cell.x - 1 if direction is Direction.LEFT else cell.x
-        posts = (Vec(column, cell.y - 1), Vec(column, cell.y))
-        closed, opened = GateOrientation.VERTICAL, GateOrientation.HORIZONTAL
+    updated = list(gates)
+    posts, closed = _post_side(cell, direction)
+    for index, gate in enumerate(updated):
+        if gate.on_post and gate.position in posts and gate.orientation is closed:
+            if _gate_occupied(gate, enemies, config):
+                return None
+            updated[index] = replace(gate, orientation=_turned(closed))
 
-    return tuple(
-        replace(gate, orientation=opened)
-        if gate.on_post and gate.position in posts and gate.orientation is closed
-        else gate
-        for gate in gates
-    )
+    delta = _DELTAS[direction]
+    for place in (cell, Vec(cell.x + delta.x, cell.y + delta.y)):
+        found = next(
+            (g for g in updated if not g.on_post and g.position == place), None
+        )
+        if found is None:
+            continue
+        linked = [
+            g
+            for g in updated
+            if g is found or (found.pair_id >= 0 and g.pair_id == found.pair_id)
+        ]
+        if any(_gate_occupied(g, enemies, config) for g in linked):
+            return None
+        if _crosses(found, direction):
+            _rotate_cell_gate(updated, found)
+    return tuple(updated)
 
 
-def move_player(  # noqa: C901
+def _near_center(position: Vec, direction: Direction, config: GameConfig) -> bool:
+    """Return whether a turn is close enough to a center to be assisted."""
+
+    half = config.cell_size // 2
+    along = position.y if direction in _VERTICAL else position.x
+    return abs(along % config.cell_size - half) <= config.turn_assist_tolerance
+
+
+def move_player(
     player: PlayerState,
     maze: Maze,
     gates: tuple[GateState, ...],
-    enemies: tuple[object, ...],
+    enemies: tuple[EnemyState, ...],
     action: Action,
     config: GameConfig,
 ) -> tuple[PlayerState, tuple[GateState, ...]]:
-    """Advance the player by one fixed tick."""
+    """Advance the player by one fixed tick.
+
+    A direction stays requested until another one is given.
+    """
 
     requested = ACTION_DIRECTIONS[action]
-    if requested is None:
-        return replace(player, movement_remainder=0), gates
-
     direction = player.direction
     desired = player.desired_direction
-
+    moving = player.moving
     if requested is not None:
         desired = requested
-        if _is_reverse(direction, requested):
+        if not moving or requested is REVERSE[direction]:
             direction = requested
+        moving = True
+    if not moving:
+        return player, gates
 
-    if direction != desired:
-        if _near_turn_axis(player.position, desired, config):
-            center_position = _snap_at_turn(player.position, desired, config)
-            turn_cell = Vec(
-                center_position.x // config.cell_size,
-                center_position.y // config.cell_size,
-            )
-            if maze.can_move(turn_cell, desired):
-                player = replace(player, position=center_position)
-                direction = desired
-
-    current_cell = Vec(
-        player.position.x // config.cell_size,
-        player.position.y // config.cell_size,
-    )
-    if not maze.can_move(current_cell, direction):
-        return (
-            replace(
-                player,
-                direction=direction,
-                desired_direction=desired,
-                movement_remainder=0,
-            ),
-            gates,
-        )
-
-    remainder = config.cell_size
+    size = config.cell_size
     position = player.position
-    updated_gates = list(_push_post_gate(gates, current_cell, direction))
+    remainder = player.movement_remainder + config.player_speed_subunits_per_tick
 
-    while remainder > 0:
-        current_cell = Vec(position.x // config.cell_size,
-                           position.y // config.cell_size)
-        target_cell = _cell_ahead(position, direction, config.cell_size)
-
-        if target_cell != current_cell and not maze.can_move(current_cell, direction):
-            remainder = 0
-            break
-
-        gate_index = next(
-            (index for index, gate in enumerate(updated_gates)
-             if not gate.on_post and gate.position == target_cell),
-            None,
-        )
-        if gate_index is not None:
-            gate = updated_gates[gate_index]
-            pair_positions = (
-                tuple(
-                    candidate
-                    for candidate in updated_gates
-                    if candidate.pair_id == gate.pair_id
-                    and gate.pair_id >= 0
-                )
-                if gate.pair_id >= 0
-                else (gate,)
-            )
-            if any(
-                _gate_occupied(candidate, enemies, config)
-                for candidate in pair_positions
-            ):
+    while remainder >= config.speed_divisor:
+        cell = cell_of(position, size)
+        if (
+            desired is not direction
+            and _near_center(position, direction, config)
+            and maze.can_move(cell, desired)
+        ):
+            position = Vec(cell.x * size + size // 2, cell.y * size + size // 2)
+            direction = desired
+        if at_center(position, size):
+            if not maze.can_move(cell, direction):
                 remainder = 0
                 break
-            if _gate_blocked(gate, direction):
-                if gate.pair_id >= 0:
-                    new_orientation = (
-                        GateOrientation.VERTICAL
-                        if gate.orientation is GateOrientation.HORIZONTAL
-                        else GateOrientation.HORIZONTAL
-                    )
-                    pair_members = sorted(
-                        pair_positions,
-                        key=lambda candidate: (
-                            candidate.position.x,
-                            candidate.position.y,
-                        ),
-                    )
-                    if gate.orientation is GateOrientation.HORIZONTAL:
-                        middle_x = (
-                            pair_members[0].position.x
-                            + pair_members[1].position.x
-                        ) // 2
-                        new_positions = (
-                            Vec(middle_x, gate.position.y),
-                            Vec(middle_x, gate.position.y + 1),
-                        )
-                    else:
-                        middle_y = (
-                            pair_members[0].position.y
-                            + pair_members[1].position.y
-                        ) // 2
-                        new_positions = (
-                            Vec(gate.position.x, middle_y),
-                            Vec(gate.position.x + 1, middle_y),
-                        )
-                    for pair_member, new_position in zip(
-                        pair_members,
-                        new_positions,
-                        strict=True,
-                    ):
-                        member_index = updated_gates.index(pair_member)
-                        partner = next(
-                            candidate
-                            for candidate in new_positions
-                            if candidate != new_position
-                        )
-                        updated_gates[member_index] = GateState(
-                            new_position,
-                            new_orientation,
-                            gate.pair_id,
-                            partner,
-                        )
-                else:
-                    updated_gates[gate_index] = GateState(
-                        gate.position,
-                        GateOrientation.VERTICAL
-                        if gate.orientation is GateOrientation.HORIZONTAL
-                        else GateOrientation.HORIZONTAL,
-                    )
-
-        delta = subunit_delta(direction)
-        position = Vec(position.x + delta.x, position.y + delta.y)
-        remainder -= 1
-
-        if position.x // config.cell_size != current_cell.x:
-            pass
+            pushed = _push_gates(gates, cell, direction, enemies, config)
+            if pushed is None:
+                remainder = 0
+                break
+            gates = pushed
+        position = step_position(position, direction)
+        remainder -= config.speed_divisor
 
     return (
-        replace(
-            player,
-            position=position,
-            direction=direction,
-            desired_direction=desired,
-            movement_remainder=remainder,
-        ),
-        tuple(updated_gates),
+        PlayerState(position, direction, desired, remainder, moving),
+        gates,
     )
